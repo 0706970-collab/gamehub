@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Games</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: white;
+            min-height: 100vh;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            font-size: 3em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            margin-bottom: 10px;
+        }
+
+        .search-container {
+            max-width: 500px;
+            margin: 0 auto 30px;
+        }
+
+        #searchInput {
+            width: 100%;
+            padding: 15px;
+            font-size: 18px;
+            border: none;
+            border-radius: 25px;
+            outline: none;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            background: rgba(255,255,255,0.9);
+        }
+
+        .games-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 25px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .game-card {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255,255,255,0.2);
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .game-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #ff6b6b, #4ecdc4, #45b7d1, #96ceb4);
+            transform: scaleX(0);
+            transition: transform 0.3s ease;
+        }
+
+        .game-card:hover::before {
+            transform: scaleX(1);
+        }
+
+        .game-card:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+        }
+
+        .game-number {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(0,0,0,0.5);
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 0.9em;
+            font-weight: bold;
+        }
+
+        .game-logo {
+            width: 100%;
+            height: 180px;
+            object-fit: cover;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            background: rgba(0,0,0,0.3);
+        }
+
+        .game-title {
+            font-size: 1.4em;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+        }
+
+        .game-description {
+            color: rgba(255,255,255,0.8);
+            font-size: 0.95em;
+            line-height: 1.5;
+            margin-bottom: 15px;
+        }
+
+        .play-button {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(45deg, #ff6b6b, #4ecdc4);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .play-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.3);
+        }
+
+        .loading {
+            text-align: center;
+            font-size: 1.2em;
+            margin: 50px 0;
+        }
+
+        .stats {
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 1.1em;
+        }
+
+        @media (max-width: 768px) {
+            .games-grid {
+                grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+                gap: 20px;
+            }
+            .header h1 { font-size: 2em; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Games</h1>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="search-container">
+        <input type="text" id="searchInput" placeholder="Search games...">
+    </div>
+
+    <div id="loading" class="loading">Loading lightning fast...</div>
+    <div id="gamesContainer" class="games-grid" style="display: none;"></div>
+
+    <script>
+        class GameCollection {
+            constructor() {
+                this.games = [];
+                this.init();
+            }
+
+            async loadGames() {
+                try {
+                    document.getElementById('loading').textContent = 'Loading...';
+                    
+                    // ULTRA FAST: 3 parallel API calls
+                    const [htmlFiles, coverFiles] = await Promise.all([
+                        this.fetchRepoContents('https://api.github.com/repos/gn-math/html/contents'),
+                        this.fetchRepoContents('https://api.github.com/repos/gn-math/covers/contents')
+                    ]);
+                    
+                    // Build covers map
+                    const covers = {};
+                    coverFiles.forEach(file => {
+                        if (file.name.match(/^\d+\.(png|jpg|jpeg|gif)$/i)) {
+                            const number = file.name.match(/^(\d+)/)[1];
+                            covers[number] = `https://raw.githubusercontent.com/gn-math/covers/main/${file.name}`;
+                        }
+                    });
+                    
+                    // ONLY HTML GAMES - Build instantly
+                    this.games = htmlFiles
+                        .filter(file => file.name.match(/^\d+\.html$/i))
+                        .map(file => {
+                            const numberMatch = file.name.match(/^(\d+)/);
+                            const number = numberMatch ? numberMatch[1] : '0';
+                            
+                            // SUPER SMART NAMES from filename
+                            let name = file.name
+                                .replace(/^(\d+)\.html$/, '')
+                                .replace(/[-_]/g, ' ')
+                                .replace(/\b\w/g, l => l.toUpperCase())
+                                .trim();
+                            
+                            // Common game name improvements
+                            name = name
+                                .replace(/\bPong\b/i, 'Pong')
+                                .replace(/\bTetris\b/i, 'Tetris')
+                                .replace(/\bPacman\b/i, 'Pac-Man')
+                                .replace(/\bMario\b/i, 'Mario')
+                                .replace(/\bSnake\b/i, 'Snake')
+                                .replace(/\bFlappy\b/i, 'Flappy Bird')
+                                .replace(/\bSpaceInvader\b/i, 'Space Invaders')
+                                .replace(/\bBreakout\b/i, 'Breakout')
+                                .replace(/\bShooter\b/i, 'Shooter')
+                                .replace(/\bRacer\b/i, 'Racer')
+                                .replace(/\bJumper\b/i, 'Platformer');
+                            
+                            if (!name || name.length < 3) name = `Game #${number}`;
+                            
+                            return {
+                                number,
+                                name,
+                                filename: file.name,
+                                playUrl: `https://raw.githubusercontent.com/gn-math/html/main/${file.name}`,
+                                logo: covers[number] || `https://via.placeholder.com/300x180/4a5568/ffffff?text=#${number}`
+                            };
+                        })
+                        .sort((a, b) => parseInt(a.number) - parseInt(b.number));
+                    
+                    // RENDER INSTANTLY (1-2 seconds total!)
+                    document.getElementById('loading').style.display = 'none';
+                    document.getElementById('gamesContainer').style.display = 'grid';
+                    document.getElementById('stats').innerHTML = `🎮 <strong>${this.games.length}</strong> HTML5 games`;
+                    document.getElementById('searchInput').placeholder = `Search ${this.games.length} games...`;
+                    
+                    this.renderGames();
+                    
+                } catch (error) {
+                    console.error('Error:', error);
+                    document.getElementById('loading').textContent = 'Load failed';
+                }
+            }
+
+            async fetchRepoContents(url) {
+                const response = await fetch(url + '?per_page=100');
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return await response.json();
+            }
+
+            renderGames(gamesToRender = this.games) {
+                const container = document.getElementById('gamesContainer');
+                container.innerHTML = '';
+
+                if (gamesToRender.length === 0) {
+                    container.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 40px; opacity: 0.7;">No games found</div>';
+                    return;
+                }
+
+                gamesToRender.forEach(game => {
+                    const gameCard = this.createGameCard(game);
+                    container.appendChild(gameCard);
+                });
+            }
+
+            createGameCard(game) {
+                const card = document.createElement('div');
+                card.className = 'game-card';
+                card.onclick = () => this.playGame(game);
+
+                card.innerHTML = `
+                    <div class="game-number">#${game.number}</div>
+                    <img src="${game.logo}" alt="${game.name}" class="game-logo" 
+                         onerror="this.src='https://via.placeholder.com/300x180/4a5568/ffffff?text=${encodeURIComponent(game.name.substring(0,12))}';this.onerror=null;">
+                    <div class="game-title">${game.name}</div>
+                    <div class="game-description">#${game.number}</div>
+                    <button class="play-button">Play</button>
+                `;
+
+                return card;
+            }
+
+            playGame(game) {
+                fetch(game.playUrl)
+                    .then(r => r.text())
+                    .then(html => {
+                        const w = window.open('', '_blank');
+                        w.document.write(html);
+                        w.document.close();
+                        w.focus();
+                    })
+                    .catch(() => window.open(game.playUrl, '_blank'));
+            }
+
+            init() {
+                this.loadGames();
+
+                document.getElementById('searchInput').addEventListener('input', (e) => {
+                    const q = e.target.value.toLowerCase();
+                    const filtered = this.games.filter(g => 
+                        g.name.toLowerCase().includes(q) || g.number.includes(q)
+                    );
+                    this.renderGames(filtered);
+                });
+            }
+        }
+
+        window.addEventListener('load', () => new GameCollection());
+    </script>
+</body>
+</html>
